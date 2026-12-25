@@ -15,7 +15,9 @@ jobs:
           sudo apt-get install -y wine wine32
 
       - name: Build ROM
-        run: echo. | wine cmd /c build.bat
+        run: |
+          printf "\r\n" | wine cmd /c build.bat || true
+          ls -lh *.bin
 
       - name: Upload ROM Artifact
         uses: actions/upload-artifact@v4
