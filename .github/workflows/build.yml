@@ -8,6 +8,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Convert GHZ & SLZ to S3 format
+        run: |
+          python3 -c '
+          import os, struct
+          def kosp_dec(d):
+              o = bytearray(); p = bf = b = 0
+              def gb():
+                  nonlocal p, bf, b
+                  if b == 0: bf = d[p]; p += 1; b = 8
+                  r = (bf >> 7) & 1; bf = (bf << 1) & 255; b -= 1; return r
+              while p < len(d):
+                  if gb(): o.append(d[p]); p += 1
+                  else:
+                      if gb():
+                          lo, hi = d[p], d[p+1]; p += 2
+                          c = hi & 7; off = (((hi & 0xF8) << 5) | lo) - 0x2000
+                          if c == 0:
+                              c = d[p]; p += 1
+                              if c == 0: break
+                              if c == 1: continue
+                              c += 1
+                          else: c += 2
+                      else:
+                          c = ((gb() << 1) | gb()) + 2; off = d[p] - 0x100; p += 1
+                      for _ in range(c): o.append(o[len(o) + off])
+              return bytes(o)
+          def kos_enc(r):
+              o = bytearray()
+              for i in range(0, len(r), 16):
+                  ch = r[i:i+16]; o += struct.pack("<H", (1 << len(ch)) - 1) + ch
+              return bytes(o + b"\x00\x00\x00\x00\x00")
+          def kosm_enc(r):
+              m = bytearray(struct.pack(">H", len(r)))
+              for i in range(0, len(r), 0x1000):
+                  m += kos_enc(r[i:i+0x1000])
+                  if len(m) % 16: m += b"\x00" * (16 - len(m) % 16)
+              return bytes(m)
+          for z, f in [("ghz", "GHZ"), ("slz", "SLZ")]:
+              os.makedirs(f"data/{z}", exist_ok=True)
+              open(f"data/{z}/blocks.kos", "wb").write(kos_enc(open(f"Levels/{f}/Blocks/Primary.unc", "rb").read()))
+              open(f"data/{z}/chunks.kos", "wb").write(kos_enc(kosp_dec(open(f"Levels/{f}/Chunks/Primary.kosp", "rb").read())))
+              t = open(f"Levels/{f}/Tiles/Primary.kospm", "rb").read()
+              sz = struct.unpack(">H", t[:2])[0]
+              open(f"data/{z}/tiles.kmd", "wb").write(kosm_enc(kosp_dec(t[2:])[:sz]))
+              fg = kosp_dec(open(f"Levels/{f}/Layout/Act 1 Foreground.kosp", "rb").read())
+              bg = open(f"Levels/{f}/Layout/Primary Background.unc", "rb").read()
+              open(f"Levels/{f}/Layout_Act1.bin", "wb").write(fg + bg)
+          '
+
       - name: Install Wine
         run: |
           sudo dpkg --add-architecture i386
