@@ -1,0 +1,24 @@
+name: Build Sonic 3 Prototype ROM
+
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Wine
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update
+          sudo apt-get install -y wine wine32
+
+      - name: Build ROM
+        run: wine cmd /c build.bat
+
+      - name: Upload ROM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sonic-Im-Sorry-ROM
+          path: "*.bin"
